@@ -6,9 +6,9 @@ from google import genai
 
 console = Console()
 
-def analyze_transcript(client: genai.Client, segments: list, workspace_dir: str = "workspace") -> list:
+def analyze_transcript(client: genai.Client, segments: list, model_name: str = "", workspace_dir: str = "workspace") -> list:
     """Analyzes transcripts using Gemini to find viral clips."""
-    console.print("[yellow]Analyzing transcript with Gemini to find viral segments...[/yellow]")
+    console.print(f"[yellow]Analyzing transcript with Gemini ({model_name}) to find viral segments...[/yellow]")
     
     full_transcript_with_time = ""
     for seg in segments:
@@ -35,7 +35,7 @@ TRANSKRIP:
     with console.status("[bold cyan]Gemini is thinking...") as status:
         try:
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=model_name,
                 contents=prompt
             )
             raw_output = response.text

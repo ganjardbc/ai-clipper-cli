@@ -26,6 +26,11 @@ def main():
     if not api_key:
         console.print("[bold red]Error:[/] GEMINI_API_KEY environment variable not found. Please set it in .env file.")
         sys.exit(1)
+        
+    model_name = os.environ.get("GEMINI_MODEL")
+    if not model_name:
+        console.print("[bold red]Error:[/] GEMINI_MODEL environment variable not found. Please set it in .env file.")
+        sys.exit(1)
 
     client = genai.Client(api_key=api_key)
     workspace_dir = "workspace"
@@ -52,7 +57,7 @@ def main():
     segments = transcribe_video(selected_video_path, workspace_dir)
 
     # 5. Generate AI Clips Script using Gemini
-    best_clips = analyze_transcript(client, segments, workspace_dir)
+    best_clips = analyze_transcript(client, segments, model_name, workspace_dir)
 
     # 6. Process and Cut Videos
     process_clips(
