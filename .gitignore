@@ -1,0 +1,25 @@
+# Python specifics
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+env.bak/
+venv.bak/
+
+# Environment variables
+.env
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Project specifics
+workspace/
+output_clips/
+transcript.json
+selected_clips.json

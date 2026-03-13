@@ -1,0 +1,7 @@
+moviepy>=1.0.3
+rich>=13.0.0
+inquirer>=3.0.0
+openai-whisper
+google-genai
+python-dotenv
+yt-dlp
