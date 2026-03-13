@@ -5,3 +5,4 @@ openai-whisper
 google-genai
 python-dotenv
 yt-dlp
+opencv-python

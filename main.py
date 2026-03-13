@@ -6,7 +6,10 @@ from rich.console import Console
 from rich.panel import Panel
 from google import genai
 
-from src.utils import prompt_video_source, prompt_video_selection, prompt_youtube_link, prompt_aspect_ratio
+from src.utils import (
+    prompt_video_source, prompt_video_selection, prompt_youtube_link, 
+    prompt_aspect_ratio, prompt_enable_subtitles, prompt_enable_smart_crop
+)
 from src.downloader import download_youtube_video
 from src.transcriber import transcribe_video
 from src.analyzer import analyze_transcript
@@ -39,14 +42,28 @@ def main():
     # 2. Choose Aspect Ratio
     target_ratio = prompt_aspect_ratio()
     
-    # 3. Transcription using Whisper
+    # 3. Choose Advanced Features
+    enable_subs = prompt_enable_subtitles()
+    enable_smart_crop = False
+    if target_ratio != "Original" and target_ratio != "16:9 (YouTube)":
+        enable_smart_crop = prompt_enable_smart_crop()
+    
+    # 4. Transcription using Whisper
     segments = transcribe_video(selected_video_path, workspace_dir)
 
-    # 4. Generate AI Clips Script using Gemini
+    # 5. Generate AI Clips Script using Gemini
     best_clips = analyze_transcript(client, segments, workspace_dir)
 
-    # 5. Process and Cut Videos
-    process_clips(selected_video_path, best_clips, target_ratio, output_dir)
+    # 6. Process and Cut Videos
+    process_clips(
+        video_path=selected_video_path, 
+        best_clips=best_clips, 
+        target_ratio=target_ratio, 
+        output_dir=output_dir,
+        full_segments=segments,
+        enable_subs=enable_subs,
+        enable_smart_crop=enable_smart_crop
+    )
     
     console.print(Panel.fit("[bold green]🎉 All clips processed successfully![/bold green]"))
 

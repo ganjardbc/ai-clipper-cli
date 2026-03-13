@@ -7,10 +7,22 @@ from rich.console import Console
 
 console = Console()
 
-def get_video_files(directory: str = ".") -> List[str]:
-    """Find all potential video files in the given directory."""
+def get_video_files(directories: List[str] = None) -> List[str]:
+    """Find all potential video files in the given directories."""
+    if directories is None:
+        directories = [".", "workspace", "output_clips"]
+        
     video_extensions = ('.mp4', '.mov', '.mkv', '.avi')
-    return [f for f in os.listdir(directory) if f.lower().endswith(video_extensions) and os.path.isfile(os.path.join(directory, f))]
+    found_files = []
+    
+    for directory in directories:
+        if not os.path.isdir(directory):
+            continue
+        for f in os.listdir(directory):
+            if f.lower().endswith(video_extensions) and os.path.isfile(os.path.join(directory, f)):
+                found_files.append(os.path.join(directory, f))
+                
+    return found_files
 
 def sanitize_filename(title: str) -> str:
     """Sanitize clip title to be an acceptable file name."""
@@ -83,3 +95,23 @@ def prompt_aspect_ratio() -> str:
         sys.exit(0)
         
     return ratio_answer['aspect_ratio']
+
+def prompt_enable_subtitles() -> bool:
+    """Ask user if they want auto-subtitles on the video."""
+    questions = [
+        inquirer.Confirm('subtitles',
+                         message="Do you want to add Auto-Subtitles to the clips?",
+                         default=True),
+    ]
+    answers = inquirer.prompt(questions)
+    return answers['subtitles'] if answers else False
+
+def prompt_enable_smart_crop() -> bool:
+    """Ask user if they want to use AI face tracking for cropping."""
+    questions = [
+        inquirer.Confirm('smart_crop',
+                         message="Do you want to use Smart Face-Tracking Crop? (Better for 9:16)",
+                         default=True),
+    ]
+    answers = inquirer.prompt(questions)
+    return answers['smart_crop'] if answers else False

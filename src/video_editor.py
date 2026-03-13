@@ -1,13 +1,67 @@
 import os
 import sys
+import cv2
+import numpy as np
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
-from moviepy import VideoFileClip
+from moviepy import VideoFileClip, TextClip, CompositeVideoClip
 from src.utils import sanitize_filename
 
 console = Console()
 
-def adjust_aspect_ratio(clip: VideoFileClip, target_ratio_str: str) -> VideoFileClip:
+# Pre-load OpenCV's Haar Cascade for face detection (fast and lightweight)
+face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+
+console = Console()
+
+def apply_smart_crop(clip: VideoFileClip, target_ratio: float) -> VideoFileClip:
+    """
+    Finds a face in the middle frame of the clip to determine the dynamic center for cropping.
+    """
+    w, h = clip.size
+    
+    # Grab a frame from the middle of the clip to detect face
+    middle_time = clip.duration / 2
+    frame = clip.get_frame(middle_time)
+    
+    gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
+    
+    x_center, y_center = w / 2, h / 2
+    
+    # If faces are found, use the center of the largest face
+    if len(faces) > 0:
+        # Sort faces by area (w*h), descending, pick largest
+        faces = sorted(faces, key=lambda f: f[2]*f[3], reverse=True)
+        (x, y, fw, fh) = faces[0]
+        x_center = x + fw / 2
+        y_center = y + fh / 2
+
+    # Calculate new dimensions
+    new_w = int(h * target_ratio) if w/h > target_ratio else w
+    new_h = int(w / target_ratio) if w/h <= target_ratio else h
+    
+    # Make sure crop boundaries are within the frame
+    x1 = max(0, x_center - new_w / 2)
+    x2 = min(w, x_center + new_w / 2)
+    y1 = max(0, y_center - new_h / 2)
+    y2 = min(h, y_center + new_h / 2)
+    
+    # Snap to the edges if too close
+    if x1 == 0:
+        x2 = new_w
+    elif x2 == w:
+        x1 = w - new_w
+        
+    if y1 == 0:
+        y2 = new_h
+    elif y2 == h:
+        y1 = h - new_h
+        
+    return clip.cropped(x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+def adjust_aspect_ratio(clip: VideoFileClip, target_ratio_str: str, use_smart_crop: bool = False) -> VideoFileClip:
     """Adjust the aspect ratio of the clip by cropping or padding."""
     if target_ratio_str == "Original":
         return clip
@@ -27,6 +81,13 @@ def adjust_aspect_ratio(clip: VideoFileClip, target_ratio_str: str) -> VideoFile
     if abs(current_ratio - target_ratio) < 0.01:
         return clip
 
+    if use_smart_crop:
+        try:
+            return apply_smart_crop(clip, target_ratio)
+        except Exception as e:
+            console.print(f"[yellow]Warning: Smart crop failed, falling back to center crop ({e})[/yellow]")
+
+    # Standard Center Crop Fallback
     if current_ratio > target_ratio:
         new_w = int(h * target_ratio)
         x_center = w / 2
@@ -38,7 +99,84 @@ def adjust_aspect_ratio(clip: VideoFileClip, target_ratio_str: str) -> VideoFile
         
     return clip
 
-def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips"):
+def add_subtitles(clip: VideoFileClip, segments: list, start_time: float, end_time: float) -> CompositeVideoClip:
+    """Generate and overlay text clips matching the audio timeframes."""
+    try:
+        w, h = clip.size
+        # Limit subtitle width to 90% of screen width
+        max_text_width = int(w * 0.9)
+        
+        subs = []
+        for segment in segments:
+            seg_start = segment['start']
+            seg_end = segment['end']
+            
+            # Fast check if this segment falls inside our cut clip
+            # We add a small 0.5 buffer to catch overlapping text
+            if seg_end < start_time or seg_start > end_time:
+                continue
+                
+            # The text relative starting time within this subclip
+            rel_start = max(0, seg_start - start_time)
+            rel_end = min(clip.duration, seg_end - start_time)
+            text_duration = rel_end - rel_start
+            
+            if text_duration <= 0:
+                continue
+                
+            # Text and sizing
+            text_str = segment['text'].strip()
+            font_size_val = int(w * 0.06)
+            
+            # Subtitle styling that works across MoviePy v1.x and v2.x
+            # MoviePy v2.0 changed the signature from (txt, fontsize) to (font, text, font_size)
+            try:
+                # Try MoviePy v2.x style first since we got a multiple argument error for 'font' (first arg in v2)
+                txt_clip = TextClip(
+                    font='Arial', 
+                    text=text_str,
+                    font_size=font_size_val,
+                    color='white',
+                    stroke_color='black',
+                    stroke_width=2,
+                    method='caption',
+                    size=(max_text_width, None),
+                    horizontal_align='center'
+                )
+            except TypeError:
+                # Fallback to MoviePy v1.x style
+                txt_clip = TextClip(
+                    txt=text_str,
+                    fontsize=font_size_val,
+                    color='white',
+                    font='Arial',
+                    stroke_color='black',
+                    stroke_width=2,
+                    method='caption',
+                    size=(max_text_width, None),
+                    align='center'
+                )
+            
+            # Position it near the bottom
+            txt_clip = txt_clip.with_position(('center', int(h * 0.75))) if hasattr(txt_clip, 'with_position') else txt_clip.set_position(('center', int(h * 0.75)))
+            
+            # Set duration and start
+            if hasattr(txt_clip, 'with_start'): # v2.x
+                txt_clip = txt_clip.with_start(rel_start).with_duration(text_duration)
+            else: # v1.x
+                txt_clip = txt_clip.set_start(rel_start).set_duration(text_duration)
+            
+            subs.append(txt_clip)
+            
+        if subs:
+            return CompositeVideoClip([clip] + subs)
+            
+    except Exception as e:
+        console.print(f"[yellow]Warning: Could not create subtitles ({e}). Proceeding without them.[/yellow]")
+        
+    return clip
+
+def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips", full_segments: list = None, enable_subs: bool = False, enable_smart_crop: bool = False):
     """Cuts and renders the selected clips from the original video."""
     os.makedirs(output_dir, exist_ok=True)
     
@@ -75,7 +213,10 @@ def process_clips(video_path: str, best_clips: list, target_ratio: str, output_d
             
             try:
                 subclip = video.subclipped(start_time, end_time)
-                processed_clip = adjust_aspect_ratio(subclip, target_ratio)
+                processed_clip = adjust_aspect_ratio(subclip, target_ratio, use_smart_crop=enable_smart_crop)
+                
+                if enable_subs and full_segments:
+                    processed_clip = add_subtitles(processed_clip, full_segments, start_time, end_time)
                 
                 processed_clip.write_videofile(
                     output_filename, 
