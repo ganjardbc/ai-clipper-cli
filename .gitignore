@@ -19,6 +19,7 @@ venv.bak/
 .idea/
 
 # Project specifics
+assets/bgm/
 workspace/
 output_clips/
 transcript.json

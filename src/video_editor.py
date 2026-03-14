@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
-from moviepy import VideoFileClip, TextClip, CompositeVideoClip
+from moviepy import VideoFileClip, TextClip, CompositeVideoClip, AudioFileClip, CompositeAudioClip
 from src.utils import sanitize_filename
 
 console = Console()
@@ -198,7 +198,7 @@ def add_subtitles(clip: VideoFileClip, segments: list, start_time: float, end_ti
         
     return clip
 
-def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips", full_segments: list = None, enable_subs: bool = False, enable_smart_crop: bool = False):
+def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips", full_segments: list = None, enable_subs: bool = False, enable_smart_crop: bool = False, bgm_path: str = None):
     """Cuts and renders the selected clips from the original video."""
     os.makedirs(output_dir, exist_ok=True)
     
@@ -239,6 +239,49 @@ def process_clips(video_path: str, best_clips: list, target_ratio: str, output_d
                 
                 if enable_subs and full_segments:
                     processed_clip = add_subtitles(processed_clip, full_segments, start_time, end_time)
+                
+                # Apply BGM if provided
+                if bgm_path and os.path.exists(bgm_path):
+                    try:
+                        bgm_clip = AudioFileClip(bgm_path)
+                        
+                        # Loop or cut BGM to match clip duration
+                        if bgm_clip.duration < processed_clip.duration:
+                            if hasattr(bgm_clip, 'loop'):
+                                bgm_clip = bgm_clip.loop(duration=processed_clip.duration)
+                            else:
+                                from moviepy.audio.fx.all import audio_loop
+                                bgm_clip = audio_loop(bgm_clip, duration=processed_clip.duration)
+                        else:
+                            if hasattr(bgm_clip, 'with_duration'):
+                                bgm_clip = bgm_clip.with_start(0).with_duration(processed_clip.duration)
+                            else:
+                                bgm_clip = bgm_clip.set_start(0).set_duration(processed_clip.duration)
+
+                        # Lower BGM volume heavily so it doesn't overpower speech (15% volume)
+                        if hasattr(bgm_clip, 'with_volume_scaled'):
+                            bgm_clip = bgm_clip.with_volume_scaled(0.15)
+                        elif hasattr(bgm_clip, 'multiply_volume'):
+                            bgm_clip = bgm_clip.multiply_volume(0.15)
+                        else:
+                            bgm_clip = bgm_clip.volumex(0.15)
+                        
+                        # Mix with original audio
+                        if processed_clip.audio:
+                            final_audio = CompositeAudioClip([processed_clip.audio, bgm_clip])
+                            if hasattr(processed_clip, 'with_audio'):
+                                processed_clip = processed_clip.with_audio(final_audio)
+                            else:
+                                processed_clip = processed_clip.set_audio(final_audio)
+                        else:
+                            if hasattr(processed_clip, 'with_audio'):
+                                processed_clip = processed_clip.with_audio(bgm_clip)
+                            else:
+                                processed_clip = processed_clip.set_audio(bgm_clip)
+                                
+                    except Exception as e:
+                        console.print(f"[yellow]Warning: Could not add BGM ({e})[/yellow]")
+
                 
                 processed_clip.write_videofile(
                     output_filename, 

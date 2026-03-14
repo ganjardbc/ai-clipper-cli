@@ -8,9 +8,11 @@ from google import genai
 
 from src.utils import (
     prompt_video_source, prompt_video_selection, prompt_youtube_link, 
-    prompt_aspect_ratio, prompt_advanced_features, prompt_language
+    prompt_aspect_ratio, prompt_advanced_features, prompt_language,
+    prompt_bgm_genre
 )
 from src.downloader import download_youtube_video
+from src.audio_manager import get_bgm_file
 from src.transcriber import transcribe_video
 from src.analyzer import analyze_transcript
 from src.video_editor import process_clips
@@ -57,13 +59,19 @@ def main():
     enable_subs = "Auto-Subtitles" in selected_features
     enable_smart_crop = "Smart Face-Tracking Crop (Better for 9:16)" in selected_features
     
+    # Ask for BGM
+    bgm_genre = prompt_bgm_genre()
+    
     # 5. Transcription using Whisper
     segments = transcribe_video(selected_video_path, workspace_dir, language=video_language)
 
     # 6. Generate AI Clips Script using Gemini
     best_clips = analyze_transcript(client, segments, model_name, workspace_dir)
 
-    # 7. Process and Cut Videos
+    # 7. Download & Mix BGM (if requested)
+    bgm_path = get_bgm_file(bgm_genre)
+
+    # 8. Process and Cut Videos
     process_clips(
         video_path=selected_video_path, 
         best_clips=best_clips, 
@@ -71,7 +79,8 @@ def main():
         output_dir=output_dir,
         full_segments=segments,
         enable_subs=enable_subs,
-        enable_smart_crop=enable_smart_crop
+        enable_smart_crop=enable_smart_crop,
+        bgm_path=bgm_path
     )
     
     console.print(Panel.fit("[bold green]🎉 All clips processed successfully![/bold green]"))

@@ -138,3 +138,21 @@ def prompt_language() -> str:
     # Whisper accepts ISO language codes or full lowercase English names
     # e.g 'indonesian', 'english', 'spanish'
     return choice.lower()
+
+def prompt_bgm_genre() -> str:
+    """Ask user to select a background music genre."""
+    genres = [
+        "None",
+        "Chill/Lofi",
+        "Epic/Motivation",
+        "Upbeat/Funny"
+    ]
+    questions = [
+        inquirer.List('bgm_genre',
+                      message="Select Background Music (BGM) Genre (Music will be quietly looped in the background)",
+                      choices=genres,
+                      default="None",
+                  ),
+    ]
+    answers = inquirer.prompt(questions)
+    return answers['bgm_genre'] if answers else "None"
