@@ -38,6 +38,16 @@ def main():
     workspace_dir = "workspace"
     output_dir = "output_clips"
 
+    # Load Feature Flags
+    def get_feature_flag(name, default="true"):
+        return os.environ.get(name, default).lower() == "true"
+
+    feat_video_lang = get_feature_flag("FEATURE_VIDEO_LANGUAGE")
+    feat_smart_crop = get_feature_flag("FEATURE_SMART_CROP")
+    feat_auto_subs  = get_feature_flag("FEATURE_AUTO_SUBTITLES")
+    feat_broll      = get_feature_flag("FEATURE_BROLL")
+    feat_bgm        = get_feature_flag("FEATURE_BGM")
+
     # 1. Choose Video Source
     video_source = prompt_video_source()
     if video_source == 'YouTube Link':
@@ -50,24 +60,28 @@ def main():
     target_ratio = prompt_aspect_ratio()
     
     # 3. Choose Video Language (To prevent Whisper auto-translation)
-    video_language = prompt_language()
+    video_language = prompt_language() if feat_video_lang else None
     
     # 4. Choose Advanced Features
-    show_smart_crop = target_ratio != "Original" and target_ratio != "16:9 (YouTube)"
-    selected_features = prompt_advanced_features(show_smart_crop_option=show_smart_crop)
+    show_smart_crop_option = feat_smart_crop and target_ratio != "Original" and target_ratio != "16:9 (YouTube)"
+    selected_features = prompt_advanced_features(
+        show_smart_crop_option=show_smart_crop_option,
+        enable_subs=feat_auto_subs,
+        enable_broll=feat_broll
+    )
     
     enable_subs = "Auto-Subtitles" in selected_features
     enable_smart_crop = "Smart Face-Tracking Crop (Better for 9:16)" in selected_features
-    enable_broll = "Context-Aware B-Rolls (PEXELS API Key Required)" in selected_features
+    enable_broll_final = "Context-Aware B-Rolls (PEXELS API Key Required)" in selected_features
     
     # Ask for BGM
-    bgm_genre = prompt_bgm_genre()
+    bgm_genre = prompt_bgm_genre() if feat_bgm else "None"
     
     # 5. Transcription using Whisper
     segments = transcribe_video(selected_video_path, workspace_dir, language=video_language)
 
     # 6. Generate AI Clips Script using Gemini
-    best_clips = analyze_transcript(client, segments, model_name, workspace_dir, enable_broll=enable_broll)
+    best_clips = analyze_transcript(client, segments, model_name, workspace_dir, enable_broll=enable_broll_final)
 
     # 7. Download & Mix BGM (if requested)
     bgm_path = get_bgm_file(bgm_genre)
@@ -82,7 +96,7 @@ def main():
         enable_subs=enable_subs,
         enable_smart_crop=enable_smart_crop,
         bgm_path=bgm_path,
-        enable_broll=enable_broll
+        enable_broll=enable_broll_final
     )
     
     console.print(Panel.fit("[bold green]🎉 All clips processed successfully![/bold green]"))

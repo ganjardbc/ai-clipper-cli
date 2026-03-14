@@ -96,14 +96,21 @@ def prompt_aspect_ratio() -> str:
         
     return ratio_answer['aspect_ratio']
 
-def prompt_advanced_features(show_smart_crop_option: bool) -> List[str]:
+def prompt_advanced_features(show_smart_crop_option: bool, enable_subs: bool = True, enable_broll: bool = True) -> List[str]:
     """Ask user to select advanced features via a checkbox."""
-    choices = [
-        "Auto-Subtitles",
-        "Context-Aware B-Rolls (PEXELS API Key Required)"
-    ]
+    choices = []
+    
+    if enable_subs:
+        choices.append("Auto-Subtitles")
+    
+    if enable_broll:
+        choices.append("Context-Aware B-Rolls (PEXELS API Key Required)")
+
     if show_smart_crop_option:
         choices.append("Smart Face-Tracking Crop (Better for 9:16)")
+
+    if not choices:
+        return []
 
     # Provide all choices as default (checked) initially
     questions = [
