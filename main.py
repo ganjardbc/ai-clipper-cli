@@ -8,7 +8,7 @@ from google import genai
 
 from src.utils import (
     prompt_video_source, prompt_video_selection, prompt_youtube_link, 
-    prompt_aspect_ratio, prompt_enable_subtitles, prompt_enable_smart_crop
+    prompt_aspect_ratio, prompt_advanced_features, prompt_language
 )
 from src.downloader import download_youtube_video
 from src.transcriber import transcribe_video
@@ -47,19 +47,23 @@ def main():
     # 2. Choose Aspect Ratio
     target_ratio = prompt_aspect_ratio()
     
-    # 3. Choose Advanced Features
-    enable_subs = prompt_enable_subtitles()
-    enable_smart_crop = False
-    if target_ratio != "Original" and target_ratio != "16:9 (YouTube)":
-        enable_smart_crop = prompt_enable_smart_crop()
+    # 3. Choose Video Language (To prevent Whisper auto-translation)
+    video_language = prompt_language()
     
-    # 4. Transcription using Whisper
-    segments = transcribe_video(selected_video_path, workspace_dir)
+    # 4. Choose Advanced Features
+    show_smart_crop = target_ratio != "Original" and target_ratio != "16:9 (YouTube)"
+    selected_features = prompt_advanced_features(show_smart_crop_option=show_smart_crop)
+    
+    enable_subs = "Auto-Subtitles" in selected_features
+    enable_smart_crop = "Smart Face-Tracking Crop (Better for 9:16)" in selected_features
+    
+    # 5. Transcription using Whisper
+    segments = transcribe_video(selected_video_path, workspace_dir, language=video_language)
 
-    # 5. Generate AI Clips Script using Gemini
+    # 6. Generate AI Clips Script using Gemini
     best_clips = analyze_transcript(client, segments, model_name, workspace_dir)
 
-    # 6. Process and Cut Videos
+    # 7. Process and Cut Videos
     process_clips(
         video_path=selected_video_path, 
         best_clips=best_clips, 

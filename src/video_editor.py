@@ -107,9 +107,28 @@ def add_subtitles(clip: VideoFileClip, segments: list, start_time: float, end_ti
         max_text_width = int(w * 0.9)
         
         subs = []
+        
+        # Flatten words from all segments
+        all_words = []
         for segment in segments:
-            seg_start = segment['start']
-            seg_end = segment['end']
+            if 'words' in segment:
+                all_words.extend(segment['words'])
+            else:
+                # Fallback if no word timestamps: just use the whole segment
+                all_words.append({'word': segment['text'], 'start': segment['start'], 'end': segment['end']})
+                
+        # Just one word per subtitle
+        chunks = []
+        for word_info in all_words:
+            chunks.append({
+                'text': word_info['word'].strip(),
+                'start': word_info['start'],
+                'end': word_info['end']
+            })
+
+        for chunk_info in chunks:
+            seg_start = chunk_info['start']
+            seg_end = chunk_info['end']
             
             # Fast check if this segment falls inside our cut clip
             # We add a small 0.5 buffer to catch overlapping text
@@ -125,33 +144,36 @@ def add_subtitles(clip: VideoFileClip, segments: list, start_time: float, end_ti
                 continue
                 
             # Text and sizing
-            text_str = segment['text'].strip()
-            font_size_val = int(w * 0.06)
+            text_str = chunk_info['text'].strip()
+            if not text_str:
+                continue
+                
+            font_size_val = int(w * 0.08) # Slightly smaller font size
             
             # Subtitle styling that works across MoviePy v1.x and v2.x
             # MoviePy v2.0 changed the signature from (txt, fontsize) to (font, text, font_size)
             try:
-                # Try MoviePy v2.x style first since we got a multiple argument error for 'font' (first arg in v2)
+                # Try MoviePy v2.x style
                 txt_clip = TextClip(
                     font='Arial', 
-                    text=text_str,
+                    text=text_str.upper(),
                     font_size=font_size_val,
-                    color='white',
+                    color='yellow',
                     stroke_color='black',
-                    stroke_width=2,
+                    stroke_width=int(w * 0.015),
                     method='caption',
                     size=(max_text_width, None),
                     horizontal_align='center'
                 )
-            except TypeError:
+            except (TypeError, ValueError):
                 # Fallback to MoviePy v1.x style
                 txt_clip = TextClip(
-                    txt=text_str,
+                    txt=text_str.upper(),
                     fontsize=font_size_val,
-                    color='white',
+                    color='yellow',
                     font='Arial',
                     stroke_color='black',
-                    stroke_width=2,
+                    stroke_width=int(w * 0.015),
                     method='caption',
                     size=(max_text_width, None),
                     align='center'
