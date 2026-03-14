@@ -6,29 +6,41 @@ from google import genai
 
 console = Console()
 
-def analyze_transcript(client: genai.Client, segments: list, model_name: str = "", workspace_dir: str = "workspace") -> list:
-    """Analyzes transcripts using Gemini to find viral clips."""
-    console.print(f"[yellow]Analyzing transcript with Gemini ({model_name}) to find viral segments...[/yellow]")
+def analyze_transcript(client: genai.Client, segments: list, model_name: str = "", workspace_dir: str = "workspace", enable_broll: bool = False) -> list:
+    """Analyzes transcripts using Gemini to find viral clips and optionally B-Roll points."""
+    feature_msg = " and B-Roll cues" if enable_broll else ""
+    console.print(f"[yellow]Analyzing transcript with Gemini ({model_name}) to find viral segments{feature_msg}...[/yellow]")
     
     full_transcript_with_time = ""
     for seg in segments:
         full_transcript_with_time += f"[{seg['start']:.2f}-{seg['end']:.2f}] {seg['text']}\n"
         
+    broll_json_example = ',\n    "b_rolls": [\n      {"keyword": "stressful person", "start": 15.0, "end": 18.0},\n      {"keyword": "happy ending", "start": 30.0, "end": 33.0}\n    ]' if enable_broll else ""
+    
+    broll_rules = "Aturan `b_rolls` (Hanya wajib jika diminta):\\nCari 2 hingga 5 titik momen (3-5 detik) di mana video stok tambahan bisa dimasukkan berdasarkan kata kunci visual pembicaraan. Gunakan SATU/DUA kata kunci bahasa inggris untuk 'keyword' (contoh: 'money', 'crying man', 'running', 'coding', 'investing graph').\n\n" if enable_broll else ""
+
     prompt = f"""
 Kamu adalah ahli editor video TikTok dan Reels. 
 Tugasmu adalah menganalisis transkrip video di bawah ini dan temukan 2 hingga 5 bagian paling menarik (viral potential).
 
 Kriteria:
 1. Punya 'Hook' atau kalimat pembuka yang bikin orang berhenti scrolling.
-2. Durasinya antara 30-60 detik.
-3. Berikan output dalam format JSON murni agar bisa saya proses di coding selanjutnya.
+2. Durasi tiap klip idealnya antara 15 hingga 60 detik.
+3. Pesannya utuh dan jelas, tidak terpotong di tengah kalimat.
+4. Pilih momen-momen paling 'daging' atau penuh emosi/nilai.
 
-Format JSON:
+KEMBALIKAN HANYA FORMAT JSON BERIKUT, TANPA PENJELASAN LAIN:
 [
-  {{"start": 10.5, "end": 45.2, "title": "Judul Clip", "reason": "Alasan viral"}}
+  {{
+    "start": 12.5,
+    "end": 45.0,
+    "title": "Judul Menarik Singkat untuk Klip Ini",
+    "reason": "Alasan kenapa klip ini viral"
+    {broll_json_example}
+  }}
 ]
 
-TRANSKRIP:
+{broll_rules}Transkrip beserta waktu (detik):
 {full_transcript_with_time}
 """
 

@@ -58,6 +58,7 @@ def main():
     
     enable_subs = "Auto-Subtitles" in selected_features
     enable_smart_crop = "Smart Face-Tracking Crop (Better for 9:16)" in selected_features
+    enable_broll = "Context-Aware B-Rolls (PEXELS API Key Required)" in selected_features
     
     # Ask for BGM
     bgm_genre = prompt_bgm_genre()
@@ -66,7 +67,7 @@ def main():
     segments = transcribe_video(selected_video_path, workspace_dir, language=video_language)
 
     # 6. Generate AI Clips Script using Gemini
-    best_clips = analyze_transcript(client, segments, model_name, workspace_dir)
+    best_clips = analyze_transcript(client, segments, model_name, workspace_dir, enable_broll=enable_broll)
 
     # 7. Download & Mix BGM (if requested)
     bgm_path = get_bgm_file(bgm_genre)
@@ -80,7 +81,8 @@ def main():
         full_segments=segments,
         enable_subs=enable_subs,
         enable_smart_crop=enable_smart_crop,
-        bgm_path=bgm_path
+        bgm_path=bgm_path,
+        enable_broll=enable_broll
     )
     
     console.print(Panel.fit("[bold green]🎉 All clips processed successfully![/bold green]"))

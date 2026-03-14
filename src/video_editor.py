@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeRemainingColumn
 from moviepy import VideoFileClip, TextClip, CompositeVideoClip, AudioFileClip, CompositeAudioClip
 from src.utils import sanitize_filename
+from src.broll_manager import download_broll
 
 console = Console()
 
@@ -198,9 +199,10 @@ def add_subtitles(clip: VideoFileClip, segments: list, start_time: float, end_ti
         
     return clip
 
-def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips", full_segments: list = None, enable_subs: bool = False, enable_smart_crop: bool = False, bgm_path: str = None):
+def process_clips(video_path: str, best_clips: list, target_ratio: str, output_dir: str = "output_clips", full_segments: list = None, enable_subs: bool = False, enable_smart_crop: bool = False, bgm_path: str = None, enable_broll: bool = False):
     """Cuts and renders the selected clips from the original video."""
     os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(os.path.join(output_dir, ".tmp"), exist_ok=True)
     
     try:
         console.print(f"[yellow]Opening video file '{video_path}'...[/yellow]")
@@ -236,6 +238,52 @@ def process_clips(video_path: str, best_clips: list, target_ratio: str, output_d
             try:
                 subclip = video.subclipped(start_time, end_time)
                 processed_clip = adjust_aspect_ratio(subclip, target_ratio, use_smart_crop=enable_smart_crop)
+                
+                # Apply B-rolls
+                if enable_broll and clip_info.get('b_rolls'):
+                    broll_clips = []
+                    for idx, broll in enumerate(clip_info['b_rolls']):
+                        keyword = broll.get('keyword')
+                        br_start = max(0, float(broll.get('start', 0)) - start_time)
+                        br_end = min(processed_clip.duration, float(broll.get('end', 0)) - start_time)
+                        br_duration = br_end - br_start
+                        
+                        if keyword and br_duration > 0:
+                            progress.console.print(f"  -> Downloading B-Roll for '{keyword}'...")
+                            tmp_path = os.path.join(output_dir, ".tmp", f"broll_{i}_{idx}.mp4")
+                            orientation = "portrait" if "9:16" in target_ratio else "landscape"
+                            
+                            if download_broll(keyword, tmp_path, orientation=orientation):
+                                try:
+                                    bc = VideoFileClip(tmp_path)
+                                    
+                                    # Mute B-Roll
+                                    if hasattr(bc, 'without_audio'):
+                                        bc = bc.without_audio()
+                                    
+                                    # Adjust aspect ratio and set the time
+                                    bc = adjust_aspect_ratio(bc, target_ratio, use_smart_crop=False)
+                                    
+                                    # Crop/loop to match duration
+                                    if bc.duration < br_duration:
+                                        if hasattr(bc, 'loop'):
+                                            bc = bc.loop(duration=br_duration)
+                                    elif hasattr(bc, 'with_duration'):
+                                        bc = bc.with_start(0).with_duration(br_duration)
+                                    else:
+                                        bc = bc.subclipped(0, br_duration)
+                                        
+                                    if hasattr(bc, 'with_start'):
+                                        bc = bc.with_start(br_start)
+                                    else:
+                                        bc = bc.set_start(br_start)
+                                        
+                                    broll_clips.append(bc)
+                                except Exception as e:
+                                    progress.console.print(f"[yellow]  -> B-roll error: {e}[/yellow]")
+                                    
+                    if broll_clips:
+                        processed_clip = CompositeVideoClip([processed_clip] + broll_clips)
                 
                 if enable_subs and full_segments:
                     processed_clip = add_subtitles(processed_clip, full_segments, start_time, end_time)
